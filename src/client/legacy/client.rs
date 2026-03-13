@@ -1080,8 +1080,6 @@ pub struct Builder {
     h2_builder: hyper::client::conn::http2::Builder<Exec>,
     pool_config: pool::Config,
     pool_timer: Option<timer::Timer>,
-    #[cfg(feature = "http2")]
-    h2_max_concurrent_streams: usize,
 }
 
 impl Builder {
@@ -1109,8 +1107,6 @@ impl Builder {
                 max_idle_per_host: usize::MAX,
             },
             pool_timer: None,
-            #[cfg(feature = "http2")]
-            h2_max_concurrent_streams: usize::MAX,
         }
     }
     /// Set an optional timeout for idle sockets being kept-alive.
@@ -1607,7 +1603,6 @@ impl Builder {
     #[cfg(feature = "http2")]
     #[cfg_attr(docsrs, doc(cfg(feature = "http2")))]
     pub fn http2_pool_max_concurrent_streams(&mut self, max: usize) -> &mut Self {
-        self.h2_max_concurrent_streams = max;
         self.client_config.h2_max_concurrent_streams = max;
         self
     }
