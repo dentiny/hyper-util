@@ -907,8 +907,7 @@ where
                 stream_count.fetch_add(1, Ordering::SeqCst);
                 let guard = H2StreamGuard(stream_count.clone());
 
-                // The pool copy (a) holds the shared counter but no guard, so
-                // it does not decrement on drop.
+                // a = copy returned to the idle pool (no guard, so does not decrement on drop).
                 let a = PoolClient {
                     conn_info: self.conn_info.clone(),
                     tx: PoolTx::Http2(tx.clone()),
@@ -916,7 +915,7 @@ where
                     h2_stream_guard: None,
                     h2_max_concurrent_streams: self.h2_max_concurrent_streams,
                 };
-                // The checkout copy (b) owns the guard and decrements when dropped.
+                // b = copy given to the caller for this request (has guard, decrements on drop).
                 let b = PoolClient {
                     conn_info: self.conn_info,
                     tx: PoolTx::Http2(tx),
@@ -933,6 +932,8 @@ where
         self.is_http2()
     }
 
+    /// True if this HTTP/2 connection has reached its max concurrent stream limit;
+    /// the pool will skip reusing it and may create a new TCP connection instead.
     fn is_at_capacity(&self) -> bool {
         #[cfg(feature = "http2")]
         if let Some(ref count) = self.h2_stream_count {

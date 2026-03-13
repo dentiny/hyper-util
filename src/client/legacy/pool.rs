@@ -1139,7 +1139,7 @@ mod tests {
 
     // ---- helpers for max-concurrent-streams tests ----
 
-    /// A shared (HTTP/2-like) connection that can be flagged as "at capacity".
+    /// Fake HTTP/2-like connection for tests: shareable, and can report "at capacity".
     #[derive(Clone, Debug)]
     struct SharedConn {
         at_capacity: bool,
@@ -1163,8 +1163,9 @@ mod tests {
         }
     }
 
-    /// Checkout of an at-capacity connection should return `Poll::Pending`
-    /// (the connection is preserved in the idle list, not consumed).
+    /// When the only idle connection is at capacity, checkout must not hand it out
+    /// (so the caller can open a new TCP connection). The at-capacity connection
+    /// must stay in the idle list so it can be reused once streams free up.
     #[tokio::test]
     async fn test_pool_h2_at_capacity_checkout_skips_and_preserves() {
         let pool = pool_no_timer::<SharedConn, KeyImpl>();
@@ -1199,8 +1200,9 @@ mod tests {
         );
     }
 
-    /// When the existing idle connection still has capacity, `put()` should
-    /// silently drop the newcomer (existing behaviour is unchanged).
+    /// For HTTP/2 we keep at most one idle connection per host. When a second
+    /// connection is returned to the pool and the first still has capacity,
+    /// put() must drop the newcomer (unchanged from pre–max-streams behaviour).
     #[tokio::test]
     async fn test_pool_h2_not_at_capacity_rejects_second_connection() {
         let pool = pool_no_timer::<SharedConn, KeyImpl>();
