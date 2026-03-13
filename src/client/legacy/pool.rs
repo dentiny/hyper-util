@@ -365,21 +365,8 @@ impl<T: Poolable, K: Key> PoolInner<T, K> {
 
     fn put(&mut self, key: K, value: T, __pool_ref: &Arc<Mutex<PoolInner<T, K>>>) {
         if value.can_share() && self.idle.contains_key(&key) {
-            // If the existing connection is at capacity, allow inserting a
-            // new connection alongside it so additional requests can proceed.
-            let existing_at_capacity = self
-                .idle
-                .get(&key)
-                .and_then(|list| list.last())
-                .map_or(false, |e| e.value.is_at_capacity());
-            if !existing_at_capacity {
-                trace!("put; existing idle HTTP/2 connection for {:?}", key);
-                return;
-            }
-            trace!(
-                "put; existing HTTP/2 connection at capacity, adding new connection for {:?}",
-                key
-            );
+            trace!("put; existing idle HTTP/2 connection for {:?}", key);
+            return;
         }
         trace!("put; add idle connection for {:?}", key);
         let mut remove_waiters = false;
@@ -1209,35 +1196,6 @@ mod tests {
             pool.locked().idle.get(&key).map(|l| l.len()),
             Some(1),
             "at-capacity connection should remain in idle after skipped checkout"
-        );
-    }
-
-    /// When the only idle connection is at capacity, `put()` should accept a
-    /// new connection (instead of silently dropping it as it normally does for
-    /// HTTP/2 when one already exists).
-    #[tokio::test]
-    async fn test_pool_h2_at_capacity_allows_second_connection() {
-        let pool = pool_no_timer::<SharedConn, KeyImpl>();
-        let key = host_key("foo");
-
-        // Insert a connection that is already at capacity.
-        let connecting = pool.connecting(&key, Ver::Http2).unwrap();
-        let full = pool.pooled(connecting, SharedConn { at_capacity: true });
-        drop(full);
-
-        assert_eq!(pool.locked().idle.get(&key).map(|l| l.len()), Some(1));
-
-        // A brand-new connection should be accepted alongside the full one.
-        // The first connecting lock is released after pooled(), so a new one
-        // can be acquired for the second connection.
-        let connecting2 = pool.connecting(&key, Ver::Http2).unwrap();
-        let fresh = pool.pooled(connecting2, SharedConn { at_capacity: false });
-        drop(fresh);
-
-        assert_eq!(
-            pool.locked().idle.get(&key).map(|l| l.len()),
-            Some(2),
-            "new connection should be added when existing connection is at capacity"
         );
     }
 
