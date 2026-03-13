@@ -53,7 +53,6 @@ struct Config {
     retry_canceled_requests: bool,
     set_host: bool,
     ver: Ver,
-    /// Client-side limit on concurrent HTTP/2 streams per TCP connection.
     #[cfg(feature = "http2")]
     h2_max_concurrent_streams: usize,
 }
@@ -775,7 +774,6 @@ impl Future for ResponseFuture {
 
 // ===== impl PoolClient =====
 
-/// RAII guard that decrements the HTTP/2 stream counter when dropped.
 #[cfg(feature = "http2")]
 struct H2StreamGuard(Arc<AtomicUsize>);
 
@@ -791,15 +789,10 @@ impl Drop for H2StreamGuard {
 struct PoolClient<B> {
     conn_info: Connected,
     tx: PoolTx<B>,
-    /// Shared counter of active HTTP/2 streams across all clones of the same
-    /// underlying TCP connection.
     #[cfg(feature = "http2")]
     h2_stream_count: Option<Arc<AtomicUsize>>,
-    /// Present on checkout copies only; decrements the stream counter on drop.
     #[cfg(feature = "http2")]
     h2_stream_guard: Option<H2StreamGuard>,
-    /// Client-configured threshold: when active streams reach this value a new
-    /// TCP connection will be created instead of multiplexing on the existing one.
     #[cfg(feature = "http2")]
     h2_max_concurrent_streams: usize,
 }
@@ -1087,9 +1080,6 @@ pub struct Builder {
     h2_builder: hyper::client::conn::http2::Builder<Exec>,
     pool_config: pool::Config,
     pool_timer: Option<timer::Timer>,
-    /// Maximum number of concurrent HTTP/2 streams per TCP connection before a
-    /// new connection is created. Stored here so it can be threaded into each
-    /// `PoolClient` at connection time.
     #[cfg(feature = "http2")]
     h2_max_concurrent_streams: usize,
 }
